@@ -1,22 +1,52 @@
-# godepo
+# godepo — Eşzamanlı Sipariş İşleme Sistemi
 
-Go 1.22 ve üzeriyle çalışan bu terminal uygulaması stokları listeler, JSON dosyasındaki siparişleri eşzamanlı işler ve günlük rapor oluşturur. Yalnızca Go standart kütüphanesini kullanır.
+CENG434 dersi için geliştirilen **godepo**, ürün ve sipariş verilerini JSON dosyalarından okuyan bir terminal uygulamasıdır. Siparişleri eşzamanlı işler, stokları günceller ve günlük satış raporu oluşturur. Proje Go 1.22 veya üzeriyle çalışır ve yalnızca Go standart kütüphanesini kullanır.
 
 ## Çalıştırma
 
-Proje dizininde aşağıdaki komutu çalıştırın.
+Uygulamayı başlatmak için `go.mod` dosyasının bulunduğu dizinde şu komutu çalıştırın.
 
 ```sh
 go run ./cmd/godepo
 ```
 
-Windows sürümünde `data` klasörünü `godepo.exe` ile aynı dizinde tutun ve uygulamayı çift tıklayarak açın.
+Menüde `1` tüm ürünleri, `2` kategori bazında stok değerlerini, `3` düşük stoklu ürünleri gösterir. `4` siparişleri işler, `5` uygulamayı kapatır.
 
-Menüde `1` ürünleri, `2` kategori bazında stok değerlerini, `3` düşük stoklu ürünleri gösterir. `4` siparişleri işler, `5` uygulamayı kapatır. Örnek veride 25 siparişin 15’i tamamlanır. Kalan 10 sipariş hata durumlarını sınamak için hazırlanmıştır.
+## Örnek çalışma
 
-## Ayarlar
+[12 ürün](data/products.json) ve [25 sipariş](data/orders.json) ile stok değişimini görmek için sırasıyla **2 → 4 → 2 → 5** seçeneklerini kullanın.
 
-| Ortam değişkeni | Varsayılan değer |
+| Varsayılan ayarlarla beklenen sonuç | Değer |
+| --- | ---: |
+| Başlangıç stok değeri | 20.407,60 TL |
+| Tamamlanan sipariş | 15 |
+| Başarısız sipariş | 10 |
+| Zaman aşımına uğrayan sipariş | 0 |
+| Brüt ciro | 10.798,45 TL |
+| Kalan stok değeri | 9.609,15 TL |
+
+Son 10 sipariş, hata durumlarını sınamak için hazırlandı. Örneğin, sipariş başına sınır **10 farklı üründür**. `S11` siparişinde `P08` iki kez geçer. Bu yüzden 11 satırdaki 10 farklı ürün kabul edilir. `S21` ise 11 farklı ürün içerdiği için reddedilir.
+
+## Sipariş işleme akışı
+
+1. [Worker havuzundaki](internal/processing/pool.go) goroutine’ler tamponlu kanaldan sipariş alır. Sipariş için tanınan süre, worker siparişi aldığında başlar.
+2. [Sipariş işleyicisi](internal/processing/processor.go) kalemleri doğrular ve aynı ürüne ait adetleri toplar. [Stok yönetimi](internal/inventory/reserve.go) tüm ürünlerin stoklarını tek kilit altında kontrol eder ve yeterli stok varsa siparişin tamamını ayırır.
+3. [Ödeme yöntemleri](internal/payment/payment.go) ortak `Payer` arayüzünü kullanır ve komisyon hesabını struct gömme yoluyla paylaşır. Ödemeler yerel olarak simüle edilir. Kredi kartında %2, havalede %1 komisyon uygulanır. Cüzdan komisyonsuzdur ve her müşterinin başlangıç bakiyesi 1.000 TL’dir.
+4. Ödeme reddedilirse, süre dolarsa veya sipariş işlenirken panik oluşursa ayrılan stok geri verilir. Diğer siparişler işlenmeye devam eder. **Ctrl+C** yeni iş alımını durdurur ve başlamış siparişlerin tamamlanmasını bekler.
+
+## Girdi ve çıktılar
+
+Uygulama her oturumda sipariş grubunu bir kez işler. Girdi dosyalarını korur ve sonuçları varsayılan olarak `output/` dizinine yazar. JSON dosyalarındaki parasal tutarlar kuruş cinsindendir.
+
+| Dosya | İçerik |
+| --- | --- |
+| `products.json` | İşlem sonrası güncel stoklar |
+| `report.json` | Sipariş durumları, kategori ciroları, komisyon ve hata nedenleri |
+| `orders.log` | İşlenen her sipariş için zaman damgalı bir satır. Önceki kayıtlar korunur. |
+
+## Ortam değişkenleri
+
+| Değişken | Varsayılan değer |
 | --- | --- |
 | `GODEPO_PRODUCTS_PATH` | `data/products.json` |
 | `GODEPO_ORDERS_PATH` | `data/orders.json` |
@@ -27,12 +57,6 @@ Menüde `1` ürünleri, `2` kategori bazında stok değerlerini, `3` düşük st
 | `GODEPO_TIMEOUT_MS` | 2000 ms |
 | `GODEPO_LOW_STOCK_THRESHOLD` | 5 adet |
 
-## Siparişler ve çıktılar
-
-- Her oturumda sipariş dosyası bir kez işlenir. Ctrl+C yeni sipariş alımını durdurur ve devam eden siparişlerin sonuçlanmasını bekler.
-- Ödemeler simüle edilir. Kredi kartı komisyonu %2, havale komisyonu %1’dir. Cüzdan komisyonsuzdur ve her müşteri oturuma 1.000 TL bakiyeyle başlar.
-- Uygulama güncel stoğu `products.json`, günlük özeti `report.json` olarak çıktı dizinine yazar. Parasal tutarlar kuruş cinsindendir. İşlenen her sipariş için `orders.log` dosyasına zaman damgalı bir satır eklenir.
-
 ## Testler
 
 ```sh
@@ -42,10 +66,12 @@ go vet ./...
 gofmt -l .
 ```
 
+Veri yarışı denetimini örnek siparişlerle denemek için `go run -race ./cmd/godepo` komutunu çalıştırıp menüden `4` seçin. 20 işlevsel gereksinimin her birini ilgili test ve gözlenen sonuçla eşleştirir.
 
 ## Kaynaklar ve araçlar
 
-- OpenAI Codex
-- Resmi Go dokümantasyonu
+
+- [Resmî Go dokümantasyonu] (https://go.dev/doc/)
+- [Go by Example] (https://gobyexample.com/)
 - Codemag
-- Go by Example
+- OpenAI Codex

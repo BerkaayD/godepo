@@ -1,6 +1,6 @@
 # godepo doğrulama raporu
 
-Windows x64 ve Go 1.27.0 üzerinde 20 işlevsel gereksinimin aşağıdaki kontrolleri geçti. Ödeme işlemleri yerel simülasyondur. Deneme sürümünde öğrenci bilgileri bulunmaz.
+Windows x64 ve Go 1.27.0 üzerinde 20 işlevsel gereksinimin aşağıdaki kontrolleri geçti. Ödeme işlemleri yerel simülasyondur. 
 
 ## Örnek çalışma
 
@@ -44,4 +44,4 @@ Windows x64 ve Go 1.27.0 üzerinde 20 işlevsel gereksinimin aşağıdaki kontro
 - `gofmt -l .` çıktı vermedi. `go vet ./...` ve `go test ./...` geçti.
 - `go test -race ./...` ve `go run -race ./cmd/godepo` çalışırken veri yarışı raporlanmadı. Ödeme ve eşzamanlılık testleri ayrıca 12 kez tekrarlandı.
 - `go list -m all` yalnızca `godepo` modülünü listeledi. Kodda array, slice, map, struct, arayüzler, gömme, goroutine, tamponlu kanal, `select`, `defer` ve siparişe özel `recover` kullanıldı.
-- Deneme arşivinin adı kişisel bilgi içermez. Teslim adı, bireysel çalışma koşulu ve dersin kaynak kullanım kuralları teslimden önce ayrıca değerlendirilmelidir. Kullanılan destek [README](../README.md) içinde açıklanır.
+
